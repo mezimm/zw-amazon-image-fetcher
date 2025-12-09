@@ -203,7 +203,7 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
 
         <h2>Usage</h2>
         <p>Use the <code>[zw]</code> shortcode to display Amazon product images:</p>
-        <table class="widefat" style="max-width: 600px;">
+        <table class="widefat" style="max-width: 700px;">
             <thead>
                 <tr>
                     <th>Example</th>
@@ -213,18 +213,28 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
             <tbody>
                 <tr>
                     <td><code>[zw asin="B08N5WRWNW"]</code></td>
-                    <td>Uses default marketplace</td>
+                    <td>Basic usage</td>
                 </tr>
                 <tr>
-                    <td><code>[zw asin="B08N5WRWNW" marketplace="amazon.co.uk"]</code></td>
-                    <td>Uses UK marketplace</td>
+                    <td><code>[zw asin="B08N5WRWNW" alt="Product Name"]</code></td>
+                    <td>With alt text for accessibility</td>
+                </tr>
+                <tr>
+                    <td><code>[zw asin="B08N5WRWNW" alt="Product" class="my-image"]</code></td>
+                    <td>With alt text and CSS class</td>
                 </tr>
             </tbody>
         </table>
 
         <p style="margin-top: 20px;">
-            <strong>Note:</strong> The shortcode returns only the image URL. To display an image, use it inside an <code>&lt;img&gt;</code> tag or with your theme's image handling.
+            <strong>Attributes:</strong>
         </p>
+        <ul style="list-style: disc; margin-left: 20px;">
+            <li><code>asin</code> - Required. The Amazon product ASIN.</li>
+            <li><code>alt</code> - Optional. Alt text for the image (recommended for accessibility).</li>
+            <li><code>class</code> - Optional. CSS class to add to the image.</li>
+            <li><code>loading</code> - Optional. Set to "eager" to disable lazy loading (default is "lazy").</li>
+        </ul>
 
         <hr>
 
