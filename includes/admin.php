@@ -297,7 +297,7 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
             <tr>
                 <th scope="row"><label for="zw_test_asin">Test ASIN</label></th>
                 <td>
-                    <input type="text" id="zw_test_asin" value="B08N5WRWNW" class="regular-text" placeholder="e.g., B08N5WRWNW">
+                    <input type="text" id="zw_test_asin" value="B0C8RR4WN3" class="regular-text" placeholder="e.g., B0C8RR4WN3">
                 </td>
             </tr>
             <tr>
@@ -344,8 +344,8 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
                     <h3 style="margin: 0;">Debug Log</h3>
                     <button type="button" id="zw_close_log_modal" class="button button-secondary">Close</button>
                 </div>
-                <div style="flex: 1; overflow: auto; padding: 0;">
-                    <pre id="zw_log_content" style="margin: 0; padding: 15px; font-size: 12px; line-height: 1.5; white-space: pre; background: #1e1e1e; color: #d4d4d4; min-height: 100%;"></pre>
+                <div style="flex: 1; overflow: auto; padding: 0; background: #1e1e1e;">
+                    <pre id="zw_log_content" style="margin: 0; padding: 15px; font-size: 12px; line-height: 1.5; white-space: pre; background: #1e1e1e; color: #d4d4d4; min-height: 100%; width: fit-content; min-width: 100%;"></pre>
                 </div>
             </div>
         </div>
