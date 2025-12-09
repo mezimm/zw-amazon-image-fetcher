@@ -85,7 +85,7 @@ function zw_log_batch_response( $images, $errors, $rate_limited ) {
  * @param string $result      Cache result (URL or marker).
  */
 function zw_log_cache_hit( $asin, $marketplace, $result ) {
-    if ( $result === 'ZW_FAILED' || $result === 'ZW_INACCESSIBLE' ) {
+    if ( strpos( $result, 'ZW_FAILED' ) === 0 || $result === 'ZW_INACCESSIBLE' ) {
         zw_log( "CACHE HIT: {$asin} ({$marketplace}) => {$result}" );
     } else {
         zw_log( "CACHE HIT: {$asin} ({$marketplace}) => [cached URL]" );

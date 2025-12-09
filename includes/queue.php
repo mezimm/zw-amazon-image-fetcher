@@ -1,6 +1,6 @@
 <?php
 /**
- * Retry queue and cron processing for rate-limited requests
+ * Retry queue using database table for scalability
  *
  * @package ZW_Amazon_Image_Fetcher
  */
@@ -9,11 +9,43 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-// Option name for storing the queue
-define( 'ZW_QUEUE_OPTION', 'zw_amazon_retry_queue' );
-
 // Cron hook name
 define( 'ZW_QUEUE_CRON_HOOK', 'zw_process_retry_queue' );
+
+/**
+ * Get the queue table name.
+ *
+ * @return string
+ */
+function zw_get_queue_table_name() {
+    global $wpdb;
+    return $wpdb->prefix . 'zw_retry_queue';
+}
+
+/**
+ * Create the queue database table.
+ * Called on plugin activation.
+ */
+function zw_create_queue_table() {
+    global $wpdb;
+
+    $table_name      = zw_get_queue_table_name();
+    $charset_collate = $wpdb->get_charset_collate();
+
+    $sql = "CREATE TABLE {$table_name} (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        asin VARCHAR(10) NOT NULL,
+        marketplace VARCHAR(20) NOT NULL,
+        attempts TINYINT UNSIGNED DEFAULT 0,
+        created_at INT UNSIGNED NOT NULL,
+        retry_after INT UNSIGNED NOT NULL,
+        UNIQUE KEY asin_marketplace (asin, marketplace),
+        KEY retry_ready (retry_after)
+    ) {$charset_collate};";
+
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    dbDelta( $sql );
+}
 
 /**
  * Register the cron event on plugin activation.
@@ -47,6 +79,25 @@ function zw_add_cron_interval( $schedules ) {
 add_filter( 'cron_schedules', 'zw_add_cron_interval' );
 
 /**
+ * Calculate backoff delay based on attempt count.
+ *
+ * @param int $attempts Number of previous attempts.
+ * @return int Delay in seconds.
+ */
+function zw_get_backoff_delay( $attempts ) {
+    // Exponential backoff: 5min, 15min, 45min, 2hr, 6hr
+    $delays = [
+        0 => 5 * MINUTE_IN_SECONDS,
+        1 => 15 * MINUTE_IN_SECONDS,
+        2 => 45 * MINUTE_IN_SECONDS,
+        3 => 2 * HOUR_IN_SECONDS,
+        4 => 6 * HOUR_IN_SECONDS,
+    ];
+
+    return isset( $delays[ $attempts ] ) ? $delays[ $attempts ] : 6 * HOUR_IN_SECONDS;
+}
+
+/**
  * Add items to the retry queue.
  *
  * @param array  $asins       Array of ASINs to queue.
@@ -57,21 +108,22 @@ function zw_queue_add( $asins, $marketplace ) {
         return;
     }
 
-    $queue = get_option( ZW_QUEUE_OPTION, [] );
+    global $wpdb;
+    $table = zw_get_queue_table_name();
+    $now   = time();
+    $retry_after = $now + zw_get_backoff_delay( 0 );
 
     foreach ( $asins as $asin ) {
-        $key = $asin . '|' . $marketplace;
-
-        // Don't add duplicates, but update timestamp if already exists
-        $queue[ $key ] = [
-            'asin'        => $asin,
-            'marketplace' => $marketplace,
-            'added'       => time(),
-            'attempts'    => isset( $queue[ $key ] ) ? $queue[ $key ]['attempts'] : 0,
-        ];
+        // Use INSERT IGNORE to skip duplicates (unique key on asin+marketplace)
+        $wpdb->query( $wpdb->prepare(
+            "INSERT IGNORE INTO {$table} (asin, marketplace, attempts, created_at, retry_after)
+             VALUES (%s, %s, 0, %d, %d)",
+            $asin,
+            $marketplace,
+            $now,
+            $retry_after
+        ) );
     }
-
-    update_option( ZW_QUEUE_OPTION, $queue, false ); // Don't autoload
 
     // Ensure cron is scheduled
     if ( ! wp_next_scheduled( ZW_QUEUE_CRON_HOOK ) ) {
@@ -80,33 +132,19 @@ function zw_queue_add( $asins, $marketplace ) {
 }
 
 /**
- * Remove items from the retry queue.
+ * Remove an item from the retry queue.
  *
- * @param array  $asins       Array of ASINs to remove.
+ * @param string $asin        ASIN to remove.
  * @param string $marketplace Marketplace identifier.
  */
-function zw_queue_remove( $asins, $marketplace ) {
-    if ( empty( $asins ) ) {
-        return;
-    }
+function zw_queue_remove( $asin, $marketplace ) {
+    global $wpdb;
+    $table = zw_get_queue_table_name();
 
-    $queue = get_option( ZW_QUEUE_OPTION, [] );
-
-    foreach ( $asins as $asin ) {
-        $key = $asin . '|' . $marketplace;
-        unset( $queue[ $key ] );
-    }
-
-    update_option( ZW_QUEUE_OPTION, $queue, false );
-}
-
-/**
- * Get the current queue.
- *
- * @return array
- */
-function zw_queue_get() {
-    return get_option( ZW_QUEUE_OPTION, [] );
+    $wpdb->delete( $table, [
+        'asin'        => $asin,
+        'marketplace' => $marketplace,
+    ] );
 }
 
 /**
@@ -115,111 +153,141 @@ function zw_queue_get() {
  * @return int
  */
 function zw_queue_count() {
-    return count( zw_queue_get() );
+    global $wpdb;
+    $table = zw_get_queue_table_name();
+
+    return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
 }
 
 /**
  * Clear the entire queue.
  */
 function zw_queue_clear() {
-    delete_option( ZW_QUEUE_OPTION );
+    global $wpdb;
+    $table = zw_get_queue_table_name();
+
+    // Use DELETE instead of TRUNCATE for better error handling
+    $wpdb->query( "DELETE FROM {$table}" );
 }
 
 /**
  * Process the retry queue.
  * Called by cron every 5 minutes.
- * Processes items in batches with pacing to avoid rate limits.
  */
 function zw_process_retry_queue() {
-    $queue = zw_queue_get();
+    global $wpdb;
+    $table = zw_get_queue_table_name();
+    $now   = time();
 
-    if ( empty( $queue ) ) {
+    // Get items ready for retry
+    $items = $wpdb->get_results( $wpdb->prepare(
+        "SELECT * FROM {$table}
+         WHERE retry_after <= %d
+         ORDER BY created_at ASC
+         LIMIT 20",
+        $now
+    ) );
+
+    if ( empty( $items ) ) {
         return;
     }
 
+    zw_log( '======================================== QUEUE PROCESSING ========================================' );
+    zw_log( 'QUEUE: Starting processing, ' . count( $items ) . ' item(s) ready for retry' );
+
     // Group by marketplace for efficient batching
     $by_marketplace = [];
-    foreach ( $queue as $key => $item ) {
-        $marketplace = $item['marketplace'];
-        if ( ! isset( $by_marketplace[ $marketplace ] ) ) {
-            $by_marketplace[ $marketplace ] = [];
+    foreach ( $items as $item ) {
+        if ( ! isset( $by_marketplace[ $item->marketplace ] ) ) {
+            $by_marketplace[ $item->marketplace ] = [];
         }
-        $by_marketplace[ $marketplace ][ $key ] = $item;
+        $by_marketplace[ $item->marketplace ][] = $item;
     }
 
-    $processed_count = 0;
-    $max_per_run     = 20; // Max ASINs to process per cron run (2 batch calls)
+    $success_count = 0;
+    $error_count   = 0;
 
-    foreach ( $by_marketplace as $marketplace => $items ) {
-        if ( $processed_count >= $max_per_run ) {
-            break;
-        }
+    foreach ( $by_marketplace as $marketplace => $marketplace_items ) {
+        // Process in batches of 10
+        $batches = array_chunk( $marketplace_items, 10 );
 
-        // Sort by oldest first
-        uasort( $items, function( $a, $b ) {
-            return $a['added'] - $b['added'];
-        });
+        foreach ( $batches as $batch ) {
+            $asins = array_map( function( $item ) {
+                return $item->asin;
+            }, $batch );
 
-        // Take up to 10 for this marketplace (one batch)
-        $batch_items = array_slice( $items, 0, min( 10, $max_per_run - $processed_count ), true );
-        $asins       = array_column( $batch_items, 'asin' );
-
-        if ( empty( $asins ) ) {
-            continue;
-        }
-
-        // Make the API call
-        $result = zw_fetch_amazon_images_batch( $asins, $marketplace );
-
-        // Process successful fetches
-        foreach ( $result['images'] as $asin => $url ) {
-            zw_set_cached_image( $asin, $marketplace, $url );
-            zw_queue_remove( [ $asin ], $marketplace );
-            $processed_count++;
-        }
-
-        // Handle errors
-        foreach ( $result['errors'] as $asin => $error_type ) {
-            $key = $asin . '|' . $marketplace;
-
-            if ( $error_type === 'item_not_accessible' ) {
-                // Permanent failure - remove from queue and cache as inaccessible
-                zw_set_cached_failure( $asin, $marketplace, $error_type );
-                zw_queue_remove( [ $asin ], $marketplace );
-                $processed_count++;
-            } elseif ( $error_type === 'rate_limited' ) {
-                // Rate limited - stop processing this run
-                error_log( 'ZW Amazon Plugin: Queue processing hit rate limit, stopping.' );
-                return;
-            } else {
-                // Other errors - increment attempt count
-                if ( isset( $queue[ $key ] ) ) {
-                    $queue[ $key ]['attempts']++;
-
-                    // After 5 attempts, give up
-                    if ( $queue[ $key ]['attempts'] >= 5 ) {
-                        zw_set_cached_failure( $asin, $marketplace, $error_type );
-                        unset( $queue[ $key ] );
-                    }
-                }
-                $processed_count++;
+            // Create lookup by ASIN for easy access to item data
+            $item_lookup = [];
+            foreach ( $batch as $item ) {
+                $item_lookup[ $item->asin ] = $item;
             }
-        }
 
-        // Small delay between marketplace batches
-        if ( $processed_count < $max_per_run ) {
+            zw_log( 'QUEUE: Processing batch of ' . count( $asins ) . ' ASIN(s) for ' . $marketplace );
+
+            // Make the API call
+            $result = zw_fetch_amazon_images_batch( $asins, $marketplace );
+
+            // Process successful fetches
+            foreach ( $result['images'] as $asin => $url ) {
+                zw_set_cached_image( $asin, $marketplace, $url );
+                zw_queue_remove( $asin, $marketplace );
+                $success_count++;
+                zw_log( "QUEUE: SUCCESS - {$asin} cached and removed from queue" );
+            }
+
+            // Handle errors
+            foreach ( $result['errors'] as $asin => $error_type ) {
+                $item = isset( $item_lookup[ $asin ] ) ? $item_lookup[ $asin ] : null;
+
+                if ( $error_type === 'item_not_accessible' ) {
+                    // Permanent failure
+                    zw_set_cached_failure( $asin, $marketplace, $error_type );
+                    zw_queue_remove( $asin, $marketplace );
+                    $error_count++;
+                    zw_log( "QUEUE: PERMANENT FAILURE - {$asin} marked inaccessible, removed from queue" );
+
+                } elseif ( $error_type === 'rate_limited' ) {
+                    // Rate limited - stop processing
+                    zw_log( 'QUEUE: Rate limited, stopping processing', 'ERROR' );
+                    return;
+
+                } else {
+                    // Other errors - increment attempts
+                    if ( $item ) {
+                        $new_attempts = $item->attempts + 1;
+
+                        if ( $new_attempts >= 5 ) {
+                            // Give up after 5 attempts
+                            zw_set_cached_failure( $asin, $marketplace, $error_type );
+                            zw_queue_remove( $asin, $marketplace );
+                            zw_log( "QUEUE: GAVE UP - {$asin} failed after 5 attempts, removed from queue", 'ERROR' );
+                        } else {
+                            // Schedule next retry with backoff
+                            $next_retry = $now + zw_get_backoff_delay( $new_attempts );
+                            $wpdb->update(
+                                $table,
+                                [
+                                    'attempts'    => $new_attempts,
+                                    'retry_after' => $next_retry,
+                                ],
+                                [ 'id' => $item->id ]
+                            );
+                            $delay_min = zw_get_backoff_delay( $new_attempts ) / 60;
+                            zw_log( "QUEUE: RETRY SCHEDULED - {$asin} attempt #{$new_attempts}, next retry in {$delay_min} minutes" );
+                        }
+                    }
+                    $error_count++;
+                }
+            }
+
+            // Small delay between batches
             sleep( 1 );
         }
     }
 
-    // Update queue with any remaining items
-    update_option( ZW_QUEUE_OPTION, $queue, false );
-
-    // Log progress
+    // Log summary
     $remaining = zw_queue_count();
-    if ( $remaining > 0 ) {
-        error_log( "ZW Amazon Plugin: Processed {$processed_count} queue items, {$remaining} remaining." );
-    }
+    zw_log( "QUEUE: Completed - {$success_count} succeeded, {$error_count} errors, {$remaining} remaining in queue" );
 }
 add_action( ZW_QUEUE_CRON_HOOK, 'zw_process_retry_queue' );
 
@@ -229,35 +297,35 @@ add_action( ZW_QUEUE_CRON_HOOK, 'zw_process_retry_queue' );
  * @return array
  */
 function zw_queue_status() {
-    $queue = zw_queue_get();
+    global $wpdb;
+    $table = zw_get_queue_table_name();
 
-    if ( empty( $queue ) ) {
+    $count = zw_queue_count();
+
+    if ( $count === 0 ) {
         return [
-            'count'       => 0,
-            'oldest'      => null,
-            'next_run'    => wp_next_scheduled( ZW_QUEUE_CRON_HOOK ),
+            'count'          => 0,
+            'oldest'         => null,
+            'next_run'       => wp_next_scheduled( ZW_QUEUE_CRON_HOOK ),
             'by_marketplace' => [],
         ];
     }
 
-    $oldest = PHP_INT_MAX;
+    $oldest = $wpdb->get_var( "SELECT MIN(created_at) FROM {$table}" );
+
+    $marketplace_counts = $wpdb->get_results(
+        "SELECT marketplace, COUNT(*) as count FROM {$table} GROUP BY marketplace",
+        OBJECT_K
+    );
+
     $by_marketplace = [];
-
-    foreach ( $queue as $item ) {
-        if ( $item['added'] < $oldest ) {
-            $oldest = $item['added'];
-        }
-
-        $mp = $item['marketplace'];
-        if ( ! isset( $by_marketplace[ $mp ] ) ) {
-            $by_marketplace[ $mp ] = 0;
-        }
-        $by_marketplace[ $mp ]++;
+    foreach ( $marketplace_counts as $mp => $row ) {
+        $by_marketplace[ $mp ] = (int) $row->count;
     }
 
     return [
-        'count'          => count( $queue ),
-        'oldest'         => $oldest,
+        'count'          => $count,
+        'oldest'         => $oldest ? (int) $oldest : null,
         'next_run'       => wp_next_scheduled( ZW_QUEUE_CRON_HOOK ),
         'by_marketplace' => $by_marketplace,
     ];

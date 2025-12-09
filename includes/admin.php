@@ -350,6 +350,41 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
             </div>
         </div>
 
+        <hr>
+
+        <h2>Queue Table</h2>
+        <p>View the retry queue database table (first 1,000 rows).</p>
+        <p>
+            <button type="button" id="zw_view_table_button" class="button button-secondary">View Queue Table</button>
+            <span id="zw_table_spinner" class="spinner" style="float: none; margin-top: 0;"></span>
+        </p>
+
+        <!-- Table Modal -->
+        <div id="zw_table_modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 100000;">
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 90%; max-width: 1100px; height: 80%; background: #fff; border-radius: 4px; display: flex; flex-direction: column;">
+                <div style="padding: 15px 20px; border-bottom: 1px solid #ccd0d4; display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="margin: 0;">Queue Table <span id="zw_table_count" style="font-weight: normal; color: #666;"></span></h3>
+                    <button type="button" id="zw_close_table_modal" class="button button-secondary">Close</button>
+                </div>
+                <div style="flex: 1; overflow: auto; padding: 0;">
+                    <table id="zw_queue_table" class="widefat striped" style="margin: 0;">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>ASIN</th>
+                                <th>Marketplace</th>
+                                <th>Attempts</th>
+                                <th>Created</th>
+                                <th>Retry After</th>
+                            </tr>
+                        </thead>
+                        <tbody id="zw_queue_table_body">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <?php zw_admin_page_scripts(); ?>
     </div>
     <?php
@@ -562,8 +597,75 @@ function zw_admin_page_scripts() {
 
         // Close modal with Escape key
         $(document).on('keydown', function(e) {
-            if (e.key === 'Escape' && $('#zw_log_modal').is(':visible')) {
-                $('#zw_log_modal').hide();
+            if (e.key === 'Escape') {
+                if ($('#zw_log_modal').is(':visible')) {
+                    $('#zw_log_modal').hide();
+                }
+                if ($('#zw_table_modal').is(':visible')) {
+                    $('#zw_table_modal').hide();
+                }
+            }
+        });
+
+        // View Queue Table button
+        $('#zw_view_table_button').on('click', function() {
+            var $button = $(this);
+            var $spinner = $('#zw_table_spinner');
+
+            $button.prop('disabled', true);
+            $spinner.addClass('is-active');
+
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'zw_get_queue_table',
+                    nonce: '<?php echo wp_create_nonce( 'zw_get_queue_table' ); ?>'
+                },
+                success: function(response) {
+                    if (response.success) {
+                        var data = response.data;
+                        $('#zw_table_count').text('(' + data.count + ' rows' + (data.count >= 1000 ? ', showing first 1,000' : '') + ')');
+
+                        var tbody = $('#zw_queue_table_body');
+                        tbody.empty();
+
+                        if (data.rows.length === 0) {
+                            tbody.append('<tr><td colspan="6" style="text-align: center; padding: 20px;">Queue is empty</td></tr>');
+                        } else {
+                            $.each(data.rows, function(i, row) {
+                                tbody.append(
+                                    '<tr>' +
+                                    '<td>' + row.id + '</td>' +
+                                    '<td><code>' + row.asin + '</code></td>' +
+                                    '<td>' + row.marketplace + '</td>' +
+                                    '<td>' + row.attempts + '</td>' +
+                                    '<td>' + row.created_at + '</td>' +
+                                    '<td>' + row.retry_after + '</td>' +
+                                    '</tr>'
+                                );
+                            });
+                        }
+
+                        $('#zw_table_modal').show();
+                    } else {
+                        alert('Error: ' + response.data);
+                    }
+                },
+                error: function() {
+                    alert('Failed to load queue table');
+                },
+                complete: function() {
+                    $button.prop('disabled', false);
+                    $spinner.removeClass('is-active');
+                }
+            });
+        });
+
+        // Close Table modal
+        $('#zw_close_table_modal, #zw_table_modal').on('click', function(e) {
+            if (e.target === this) {
+                $('#zw_table_modal').hide();
             }
         });
     });
@@ -675,6 +777,42 @@ function zw_test_connection_ajax() {
     }
 
     wp_send_json_error( implode( "\n", $debug ) );
+}
+
+/**
+ * AJAX handler: Get queue table data.
+ */
+add_action( 'wp_ajax_zw_get_queue_table', 'zw_get_queue_table_ajax' );
+
+function zw_get_queue_table_ajax() {
+    check_ajax_referer( 'zw_get_queue_table', 'nonce' );
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( 'Unauthorized' );
+    }
+
+    global $wpdb;
+    $table = zw_get_queue_table_name();
+
+    $count = zw_queue_count();
+    $rows  = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY created_at ASC LIMIT 1000" );
+
+    $formatted_rows = [];
+    foreach ( $rows as $row ) {
+        $formatted_rows[] = [
+            'id'          => $row->id,
+            'asin'        => $row->asin,
+            'marketplace' => $row->marketplace,
+            'attempts'    => $row->attempts,
+            'created_at'  => date( 'Y-m-d H:i:s', $row->created_at ),
+            'retry_after' => date( 'Y-m-d H:i:s', $row->retry_after ),
+        ];
+    }
+
+    wp_send_json_success( [
+        'count' => $count,
+        'rows'  => $formatted_rows,
+    ] );
 }
 
 /**
