@@ -91,6 +91,9 @@ function zw_fetch_amazon_images_batch( $asins, $marketplace, $is_retry = false )
 
     $authorization_header = "{$algorithm} Credential={$access_key}/{$credential_scope}, SignedHeaders={$signed_headers}, Signature={$signature}";
 
+    // Log the batch request
+    zw_log_batch_request( $asins, $marketplace );
+
     $response = wp_remote_post( "https://{$host}{$uri}", [
         'body'    => $payload,
         'headers' => [
@@ -222,6 +225,9 @@ function zw_fetch_amazon_images_batch( $asins, $marketplace, $is_retry = false )
             }
         }
     }
+
+    // Log the response
+    zw_log_batch_response( $result['images'], $result['errors'], $result['rate_limited'] );
 
     return $result;
 }

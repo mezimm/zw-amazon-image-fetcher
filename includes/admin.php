@@ -313,6 +313,33 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
             <pre id="zw_test_output" style="background: #f6f7f7; padding: 15px; border: 1px solid #ccd0d4; max-height: 400px; overflow: auto; white-space: pre-wrap; word-wrap: break-word;"></pre>
         </div>
 
+        <hr>
+
+        <h2>Debug Log</h2>
+        <p>View detailed logs of API requests and cache operations. Log auto-clears when it exceeds 1MB.</p>
+        <p>
+            <strong>Log size:</strong> <?php echo esc_html( zw_get_log_size() ); ?>
+        </p>
+        <p>
+            <button type="button" id="zw_view_log_button" class="button button-secondary">View Log</button>
+            <button type="button" id="zw_clear_log_button" class="button button-secondary">Clear Log</button>
+            <span id="zw_log_spinner" class="spinner" style="float: none; margin-top: 0;"></span>
+            <span id="zw_log_result" style="margin-left: 10px;"></span>
+        </p>
+
+        <!-- Log Modal -->
+        <div id="zw_log_modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 100000;">
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80%; max-width: 900px; height: 70%; background: #fff; border-radius: 4px; display: flex; flex-direction: column;">
+                <div style="padding: 15px 20px; border-bottom: 1px solid #ccd0d4; display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="margin: 0;">Debug Log</h3>
+                    <button type="button" id="zw_close_log_modal" class="button button-secondary">Close</button>
+                </div>
+                <div style="flex: 1; overflow: auto; padding: 0;">
+                    <pre id="zw_log_content" style="margin: 0; padding: 15px; font-size: 12px; line-height: 1.5; white-space: pre; background: #1e1e1e; color: #d4d4d4; min-height: 100%;"></pre>
+                </div>
+            </div>
+        </div>
+
         <?php zw_admin_page_scripts(); ?>
     </div>
     <?php
@@ -440,6 +467,95 @@ function zw_admin_page_scripts() {
                 }
             });
         });
+
+        // View Log button
+        $('#zw_view_log_button').on('click', function() {
+            var $button = $(this);
+            var $spinner = $('#zw_log_spinner');
+
+            $button.prop('disabled', true);
+            $spinner.addClass('is-active');
+
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'zw_get_log',
+                    nonce: '<?php echo wp_create_nonce( 'zw_get_log' ); ?>'
+                },
+                success: function(response) {
+                    if (response.success) {
+                        $('#zw_log_content').text(response.data);
+                        $('#zw_log_modal').show();
+                        // Scroll to bottom
+                        var logContainer = $('#zw_log_content').parent();
+                        logContainer.scrollTop(logContainer[0].scrollHeight);
+                    } else {
+                        $('#zw_log_result').css('color', '#dc3232').text(response.data);
+                    }
+                },
+                error: function() {
+                    $('#zw_log_result').css('color', '#dc3232').text('Failed to load log');
+                },
+                complete: function() {
+                    $button.prop('disabled', false);
+                    $spinner.removeClass('is-active');
+                }
+            });
+        });
+
+        // Close Log modal
+        $('#zw_close_log_modal, #zw_log_modal').on('click', function(e) {
+            if (e.target === this) {
+                $('#zw_log_modal').hide();
+            }
+        });
+
+        // Clear Log button
+        $('#zw_clear_log_button').on('click', function() {
+            if ( ! confirm('Are you sure you want to clear the debug log?') ) {
+                return;
+            }
+
+            var $button = $(this);
+            var $spinner = $('#zw_log_spinner');
+            var $result = $('#zw_log_result');
+
+            $button.prop('disabled', true);
+            $spinner.addClass('is-active');
+            $result.text('');
+
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'zw_clear_log',
+                    nonce: '<?php echo wp_create_nonce( 'zw_clear_log' ); ?>'
+                },
+                success: function(response) {
+                    if (response.success) {
+                        $result.css('color', '#46b450').text(response.data);
+                        location.reload();
+                    } else {
+                        $result.css('color', '#dc3232').text(response.data);
+                    }
+                },
+                error: function() {
+                    $result.css('color', '#dc3232').text('Request failed');
+                },
+                complete: function() {
+                    $button.prop('disabled', false);
+                    $spinner.removeClass('is-active');
+                }
+            });
+        });
+
+        // Close modal with Escape key
+        $(document).on('keydown', function(e) {
+            if (e.key === 'Escape' && $('#zw_log_modal').is(':visible')) {
+                $('#zw_log_modal').hide();
+            }
+        });
     });
     </script>
     <?php
@@ -549,6 +665,38 @@ function zw_test_connection_ajax() {
     }
 
     wp_send_json_error( implode( "\n", $debug ) );
+}
+
+/**
+ * AJAX handler: Get log contents.
+ */
+add_action( 'wp_ajax_zw_get_log', 'zw_get_log_ajax' );
+
+function zw_get_log_ajax() {
+    check_ajax_referer( 'zw_get_log', 'nonce' );
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( 'Unauthorized' );
+    }
+
+    $contents = zw_get_log_contents();
+    wp_send_json_success( $contents );
+}
+
+/**
+ * AJAX handler: Clear log.
+ */
+add_action( 'wp_ajax_zw_clear_log', 'zw_clear_log_ajax' );
+
+function zw_clear_log_ajax() {
+    check_ajax_referer( 'zw_clear_log', 'nonce' );
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( 'Unauthorized' );
+    }
+
+    zw_clear_log();
+    wp_send_json_success( 'Log cleared.' );
 }
 
 /**

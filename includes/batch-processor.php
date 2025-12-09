@@ -80,6 +80,9 @@ function zw_process_deferred_images( $content ) {
         return $content;
     }
 
+    // Log page processing start
+    zw_log_page_start( count( $matches ) );
+
     // Group ASINs by marketplace for efficient batching
     $by_marketplace = [];
     $placeholder_map = []; // Maps placeholder => [id, asin, marketplace, alt, class, loading]
@@ -110,6 +113,8 @@ function zw_process_deferred_images( $content ) {
 
     // Resolve each ASIN - check cache first, then batch fetch what's missing
     $resolved = []; // asin|marketplace => url or empty string
+    $cache_hits = 0;
+    $api_fetches = 0;
 
     foreach ( $by_marketplace as $marketplace => $asins_map ) {
         $asins_to_fetch = [];
@@ -122,11 +127,15 @@ function zw_process_deferred_images( $content ) {
             if ( $cached === 'ZW_INACCESSIBLE' ) {
                 // Item not accessible - return empty (CSS will hide it)
                 $resolved[ $key ] = '';
+                zw_log_cache_hit( $asin, $marketplace, $cached );
+                $cache_hits++;
             } elseif ( $cached === 'ZW_FAILED' ) {
                 // Temporary failure in cache - try backup cache
                 $backup = zw_get_backup_cached_image( $asin, $marketplace );
                 if ( $backup ) {
                     $resolved[ $key ] = $backup;
+                    zw_log_cache_hit( $asin, $marketplace, 'ZW_FAILED (using backup)' );
+                    $cache_hits++;
                 } else {
                     // No backup, need to fetch (but might be rate limited)
                     $asins_to_fetch[] = $asin;
@@ -134,6 +143,8 @@ function zw_process_deferred_images( $content ) {
             } elseif ( $cached ) {
                 // Valid cached URL
                 $resolved[ $key ] = $cached;
+                zw_log_cache_hit( $asin, $marketplace, $cached );
+                $cache_hits++;
             } else {
                 // Not in cache - need to fetch
                 $asins_to_fetch[] = $asin;
@@ -149,6 +160,7 @@ function zw_process_deferred_images( $content ) {
 
             foreach ( $batches as $batch ) {
                 $result = zw_fetch_amazon_images_batch( $batch, $marketplace );
+                $api_fetches += count( $batch );
 
                 // Handle successful fetches
                 foreach ( $result['images'] as $asin => $url ) {
@@ -238,6 +250,9 @@ function zw_process_deferred_images( $content ) {
 
         $content = str_replace( $placeholder, $img_tag, $content );
     }
+
+    // Log page completion
+    zw_log_page_complete( $cache_hits, $api_fetches );
 
     // Clear pending ASINs
     $zw_pending_asins = [];
