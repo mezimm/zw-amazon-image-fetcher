@@ -4,7 +4,7 @@
  * Plugin URI: https://example.com/zw-amazon-image-fetcher
  * Description: Shortcode to fetch Amazon product images via the Creators API with batched requests, intelligent caching, and automatic retry queue.
  * Version: 4.0.0
- * Author: Your Name
+ * Author: Matt Zimmerman
  * Author URI: https://example.com
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html

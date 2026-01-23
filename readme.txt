@@ -1,5 +1,5 @@
 === ZW Amazon Image Fetcher ===
-Contributors: yourname
+Contributors: mattzimmerman
 Tags: amazon, affiliate, product images, creators-api, shortcode
 Requires at least: 5.0
 Tested up to: 6.4
