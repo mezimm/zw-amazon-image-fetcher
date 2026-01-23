@@ -9,8 +9,21 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-// Log file path
-define( 'ZW_LOG_FILE', WP_CONTENT_DIR . '/zw-amazon-image-fetcher.log' );
+/**
+ * Get the log file path.
+ * Uses a hash of AUTH_KEY to make the filename unguessable.
+ *
+ * @return string Log file path.
+ */
+function zw_get_log_file_path() {
+    static $path = null;
+    if ( $path === null ) {
+        $secret = defined( 'AUTH_KEY' ) ? AUTH_KEY : 'zw-default-key';
+        $hash   = substr( md5( 'zw-amazon-log-' . $secret ), 0, 12 );
+        $path   = WP_CONTENT_DIR . '/zw-amazon-' . $hash . '.log';
+    }
+    return $path;
+}
 
 // Max log size in bytes (1MB)
 define( 'ZW_LOG_MAX_SIZE', 1048576 );
@@ -22,16 +35,18 @@ define( 'ZW_LOG_MAX_SIZE', 1048576 );
  * @param string $level   Log level (INFO, ERROR, DEBUG).
  */
 function zw_log( $message, $level = 'INFO' ) {
+    $log_file = zw_get_log_file_path();
+
     // Check file size and truncate if over 1MB
-    if ( file_exists( ZW_LOG_FILE ) && filesize( ZW_LOG_FILE ) > ZW_LOG_MAX_SIZE ) {
+    if ( file_exists( $log_file ) && filesize( $log_file ) > ZW_LOG_MAX_SIZE ) {
         // Delete the file to start fresh
-        @unlink( ZW_LOG_FILE );
+        @unlink( $log_file );
     }
 
     $timestamp = gmdate( 'Y-m-d H:i:s' );
     $log_line  = "[{$timestamp}] [{$level}] {$message}" . PHP_EOL;
 
-    @file_put_contents( ZW_LOG_FILE, $log_line, FILE_APPEND | LOCK_EX );
+    @file_put_contents( $log_file, $log_line, FILE_APPEND | LOCK_EX );
 }
 
 /**
@@ -119,11 +134,13 @@ function zw_log_page_complete( $cached, $fetched ) {
  * @return string Log contents or empty string.
  */
 function zw_get_log_contents() {
-    if ( ! file_exists( ZW_LOG_FILE ) ) {
+    $log_file = zw_get_log_file_path();
+
+    if ( ! file_exists( $log_file ) ) {
         return 'Log file is empty.';
     }
 
-    return file_get_contents( ZW_LOG_FILE );
+    return file_get_contents( $log_file );
 }
 
 /**
@@ -132,11 +149,13 @@ function zw_get_log_contents() {
  * @return string File size.
  */
 function zw_get_log_size() {
-    if ( ! file_exists( ZW_LOG_FILE ) ) {
+    $log_file = zw_get_log_file_path();
+
+    if ( ! file_exists( $log_file ) ) {
         return '0 KB';
     }
 
-    $size = filesize( ZW_LOG_FILE );
+    $size = filesize( $log_file );
 
     if ( $size < 1024 ) {
         return $size . ' B';
@@ -151,7 +170,9 @@ function zw_get_log_size() {
  * Clear the log file.
  */
 function zw_clear_log() {
-    if ( file_exists( ZW_LOG_FILE ) ) {
-        @unlink( ZW_LOG_FILE );
+    $log_file = zw_get_log_file_path();
+
+    if ( file_exists( $log_file ) ) {
+        @unlink( $log_file );
     }
 }
