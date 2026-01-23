@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name: ZW Amazon Image Fetcher
- * Plugin URI: https://example.com/zw-amazon-image-fetcher
+ * Plugin URI: https://www.rankingtactics.com/zimmwriter/
  * Description: Shortcode to fetch Amazon product images via the Creators API with batched requests, intelligent caching, and automatic retry queue.
  * Version: 4.0.0
  * Author: Matt Zimmerman
- * Author URI: https://example.com
+ * Author URI: https://www.rankingtactics.com/zimmwriter/
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: zw-amazon-image-fetcher
