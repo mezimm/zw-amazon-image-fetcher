@@ -40,8 +40,8 @@ Go to Settings > ZW Amazon Images and enter your credentials.
 Add these constants to your `wp-config.php` file:
 
 `
-define( 'ZW_CREATORS_CREDENTIAL_ID', 'amzn1.sp.solution.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' );
-define( 'ZW_CREATORS_CREDENTIAL_SECRET', 'amzn1.oa2-cs.v1.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' );
+define( 'ZW_CREATORS_CREDENTIAL_ID', 'abc12def3ghijk4lmnop5qrstu' );
+define( 'ZW_CREATORS_CREDENTIAL_SECRET', '1abc2def3ghij4klmno5pqrst6uvwxy7zabcd8efghi9jklmn0opqrs' );
 define( 'ZW_AWS_PARTNER_TAG', 'yoursite-20' );
 define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );
 `
