@@ -81,7 +81,7 @@ With specific marketplace:
 
 = Where do I get API credentials? =
 
-You need an Amazon Associates account and Creators API access. Apply at https://affiliate-program.amazon.com/ and then request API access from your Associates dashboard. Look for the "Creators API" section to generate your Credential ID and Credential Secret.
+You need an Amazon Associates account and Creators API access. Go to https://affiliate-program.amazon.com/creatorsapi to generate your Credential ID and Credential Secret.
 
 = Why is the shortcode returning empty? =
 

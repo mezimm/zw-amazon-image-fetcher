@@ -117,7 +117,7 @@ function zw_settings_page() {
         <div style="background: #fff3cd; border: 1px solid #ffc107; border-left: 4px solid #dc3232; padding: 12px 16px; margin: 20px 0;">
             <strong>Action Required:</strong> This plugin now uses Amazon's <strong>Creators API</strong> instead of PA-API 5.0.
             Your old Access Key and Secret Key will not work with the new API. Please obtain new Creators API credentials
-            from Amazon and enter them below.
+            from <a href="https://affiliate-program.amazon.com/creatorsapi" target="_blank">Amazon Creators API</a> and enter them below.
         </div>
         <?php endif; ?>
 
@@ -153,7 +153,7 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
                         <?php else : ?>
                             <input type="text" id="zw_credential_id" name="zw_amazon_settings[credential_id]"
                                    value="<?php echo esc_attr( $options['credential_id'] ?? '' ); ?>" class="regular-text">
-                            <p class="description">Your Amazon Creators API Credential ID</p>
+                            <p class="description">Your Amazon Creators API Credential ID. <a href="https://affiliate-program.amazon.com/creatorsapi" target="_blank">Get credentials here</a></p>
                         <?php endif; ?>
                     </td>
                 </tr>
