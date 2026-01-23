@@ -43,12 +43,22 @@ function zw_sanitize_settings( $input ) {
     $existing  = get_option( 'zw_amazon_settings', [] );
     $sanitized = is_array( $existing ) ? $existing : [];
 
-    if ( isset( $input['access_key'] ) ) {
-        $sanitized['access_key'] = sanitize_text_field( $input['access_key'] );
+    $credentials_changed = false;
+
+    if ( isset( $input['credential_id'] ) ) {
+        $new_value = sanitize_text_field( $input['credential_id'] );
+        if ( ( $sanitized['credential_id'] ?? '' ) !== $new_value ) {
+            $credentials_changed = true;
+        }
+        $sanitized['credential_id'] = $new_value;
     }
 
-    if ( isset( $input['secret_key'] ) ) {
-        $sanitized['secret_key'] = sanitize_text_field( $input['secret_key'] );
+    if ( isset( $input['credential_secret'] ) ) {
+        $new_value = sanitize_text_field( $input['credential_secret'] );
+        if ( ( $sanitized['credential_secret'] ?? '' ) !== $new_value ) {
+            $credentials_changed = true;
+        }
+        $sanitized['credential_secret'] = $new_value;
     }
 
     if ( isset( $input['partner_tag'] ) ) {
@@ -64,6 +74,11 @@ function zw_sanitize_settings( $input ) {
 
     $sanitized['enable_30d_cache'] = isset( $input['enable_30d_cache'] ) ? '1' : '0';
 
+    // Clear OAuth tokens when credentials change
+    if ( $credentials_changed ) {
+        zw_clear_oauth_tokens();
+    }
+
     return $sanitized;
 }
 
@@ -75,17 +90,21 @@ function zw_settings_page() {
     $marketplaces = zw_get_all_marketplaces();
 
     // Current values
-    $access_key          = zw_get_config( 'access_key', '' );
-    $secret_key          = zw_get_config( 'secret_key', '' );
+    $credential_id       = zw_get_config( 'credential_id', '' );
+    $credential_secret   = zw_get_config( 'credential_secret', '' );
     $partner_tag         = zw_get_config( 'partner_tag', '' );
     $default_marketplace = zw_get_config( 'default_marketplace', 'amazon.com' );
     $enable_30d_cache    = isset( $options['enable_30d_cache'] ) && $options['enable_30d_cache'] === '1';
 
     // Check if values come from wp-config.php
-    $access_key_locked          = zw_is_config_from_constant( 'access_key' );
-    $secret_key_locked          = zw_is_config_from_constant( 'secret_key' );
+    $credential_id_locked       = zw_is_config_from_constant( 'credential_id' );
+    $credential_secret_locked   = zw_is_config_from_constant( 'credential_secret' );
     $partner_tag_locked         = zw_is_config_from_constant( 'partner_tag' );
     $default_marketplace_locked = zw_is_config_from_constant( 'default_marketplace' );
+
+    // Check for old credentials (migration notice)
+    $has_old_credentials = ! empty( $options['access_key'] ) || ! empty( $options['secret_key'] );
+    $has_new_credentials = ! empty( $credential_id ) && ! empty( $credential_secret );
 
     // Queue status
     $queue_status = zw_queue_status();
@@ -94,11 +113,19 @@ function zw_settings_page() {
     <div class="wrap">
         <h1>ZW Amazon Image Fetcher</h1>
 
+        <?php if ( $has_old_credentials && ! $has_new_credentials ) : ?>
+        <div style="background: #fff3cd; border: 1px solid #ffc107; border-left: 4px solid #dc3232; padding: 12px 16px; margin: 20px 0;">
+            <strong>Action Required:</strong> This plugin now uses Amazon's <strong>Creators API</strong> instead of PA-API 5.0.
+            Your old Access Key and Secret Key will not work with the new API. Please obtain new Creators API credentials
+            from Amazon and enter them below.
+        </div>
+        <?php endif; ?>
+
         <div style="background: #fff3cd; border: 1px solid #ffc107; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 20px 0;">
             <strong>Disclaimer:</strong> This plugin is provided "as is" without warranty of any kind, express or implied.
             Use at your own risk. The author is not responsible for any damages, loss of data, loss of revenue, or any other
             issues that may arise from using this plugin. By using this plugin, you agree to these terms and accept full
-            responsibility for ensuring compliance with Amazon's Product Advertising API Terms of Service.
+            responsibility for ensuring compliance with Amazon's Creators API Terms of Service.
         </div>
 
         <div style="background: #fff; border: 1px solid #ccd0d4; border-left: 4px solid #0073aa; padding: 12px 16px; margin: 20px 0;">
@@ -107,8 +134,8 @@ function zw_settings_page() {
             Database-stored credentials can be exposed if your site is compromised.
             <br><br>
             <strong>Example for wp-config.php:</strong>
-            <pre style="background: #f6f7f7; padding: 10px; margin-top: 10px; overflow-x: auto;">define( 'ZW_AWS_ACCESS_KEY', 'AKIAIOSFODNN7EXAMPLE' );
-define( 'ZW_AWS_SECRET_KEY', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' );
+            <pre style="background: #f6f7f7; padding: 10px; margin-top: 10px; overflow-x: auto;">define( 'ZW_CREATORS_CREDENTIAL_ID', 'your_credential_id_here' );
+define( 'ZW_CREATORS_CREDENTIAL_SECRET', 'your_credential_secret_here' );
 define( 'ZW_AWS_PARTNER_TAG', 'yoursite-20' );
 define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
         </div>
@@ -118,29 +145,29 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
 
             <table class="form-table">
                 <tr>
-                    <th scope="row"><label for="zw_access_key">Access Key</label></th>
+                    <th scope="row"><label for="zw_credential_id">Credential ID</label></th>
                     <td>
-                        <?php if ( $access_key_locked ) : ?>
-                            <input type="text" value="<?php echo esc_attr( substr( $access_key, 0, 8 ) . str_repeat( '*', 12 ) ); ?>" class="regular-text" disabled>
+                        <?php if ( $credential_id_locked ) : ?>
+                            <input type="text" value="<?php echo esc_attr( substr( $credential_id, 0, 8 ) . str_repeat( '*', 12 ) ); ?>" class="regular-text" disabled>
                             <p class="description">Set in wp-config.php</p>
                         <?php else : ?>
-                            <input type="text" id="zw_access_key" name="zw_amazon_settings[access_key]"
-                                   value="<?php echo esc_attr( $options['access_key'] ?? '' ); ?>" class="regular-text">
-                            <p class="description">Your Amazon PA-API Access Key</p>
+                            <input type="text" id="zw_credential_id" name="zw_amazon_settings[credential_id]"
+                                   value="<?php echo esc_attr( $options['credential_id'] ?? '' ); ?>" class="regular-text">
+                            <p class="description">Your Amazon Creators API Credential ID</p>
                         <?php endif; ?>
                     </td>
                 </tr>
 
                 <tr>
-                    <th scope="row"><label for="zw_secret_key">Secret Key</label></th>
+                    <th scope="row"><label for="zw_credential_secret">Credential Secret</label></th>
                     <td>
-                        <?php if ( $secret_key_locked ) : ?>
+                        <?php if ( $credential_secret_locked ) : ?>
                             <input type="text" value="<?php echo esc_attr( str_repeat( '*', 20 ) ); ?>" class="regular-text" disabled>
                             <p class="description">Set in wp-config.php</p>
                         <?php else : ?>
-                            <input type="password" id="zw_secret_key" name="zw_amazon_settings[secret_key]"
-                                   value="<?php echo esc_attr( $options['secret_key'] ?? '' ); ?>" class="regular-text">
-                            <p class="description">Your Amazon PA-API Secret Key</p>
+                            <input type="password" id="zw_credential_secret" name="zw_amazon_settings[credential_secret]"
+                                   value="<?php echo esc_attr( $options['credential_secret'] ?? '' ); ?>" class="regular-text">
+                            <p class="description">Your Amazon Creators API Credential Secret</p>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -297,7 +324,7 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
             <tr>
                 <th scope="row"><label for="zw_test_asin">Test ASIN</label></th>
                 <td>
-                    <input type="text" id="zw_test_asin" value="B0C8RR4WN3" class="regular-text" placeholder="e.g., B0C8RR4WN3">
+                    <input type="text" id="zw_test_asin" value="" class="regular-text" placeholder="e.g., B0C8RR4WN3">
                 </td>
             </tr>
             <tr>
@@ -730,21 +757,20 @@ function zw_test_connection_ajax() {
     }
 
     // Get credentials
-    $access_key  = zw_get_config( 'access_key', '' );
-    $secret_key  = zw_get_config( 'secret_key', '' );
-    $partner_tag = zw_get_config( 'partner_tag', '' );
+    $credential_id     = zw_get_config( 'credential_id', '' );
+    $credential_secret = zw_get_config( 'credential_secret', '' );
+    $partner_tag       = zw_get_config( 'partner_tag', '' );
 
     $debug   = [];
     $debug[] = '=== Configuration ===';
-    $debug[] = 'Access Key: ' . ( empty( $access_key ) ? 'MISSING' : substr( $access_key, 0, 8 ) . '********' );
-    $debug[] = 'Secret Key: ' . ( empty( $secret_key ) ? 'MISSING' : '************' . substr( $secret_key, -4 ) );
+    $debug[] = 'Credential ID: ' . ( empty( $credential_id ) ? 'MISSING' : substr( $credential_id, 0, 8 ) . '********' );
+    $debug[] = 'Credential Secret: ' . ( empty( $credential_secret ) ? 'MISSING' : '************' . substr( $credential_secret, -4 ) );
     $debug[] = 'Partner Tag: ' . ( empty( $partner_tag ) ? 'MISSING' : $partner_tag );
     $debug[] = 'Marketplace: ' . $marketplace;
-    $debug[] = 'Host: ' . $config['host'];
-    $debug[] = 'Region: ' . $config['region'];
+    $debug[] = 'API Version: ' . $config['version'] . ' (' . ( $config['version'] === '2.1' ? 'North America' : ( $config['version'] === '2.2' ? 'Europe' : 'Far East' ) ) . ')';
     $debug[] = '';
 
-    if ( empty( $access_key ) || empty( $secret_key ) || empty( $partner_tag ) ) {
+    if ( empty( $credential_id ) || empty( $credential_secret ) || empty( $partner_tag ) ) {
         $debug[] = 'ERROR: Missing credentials. Please fill in all fields above.';
         wp_send_json_error( implode( "\n", $debug ) );
     }
@@ -799,13 +825,14 @@ function zw_get_queue_table_ajax() {
 
     $formatted_rows = [];
     foreach ( $rows as $row ) {
+        // Escape all values to prevent XSS in JavaScript table rendering
         $formatted_rows[] = [
-            'id'          => $row->id,
-            'asin'        => $row->asin,
-            'marketplace' => $row->marketplace,
-            'attempts'    => $row->attempts,
-            'created_at'  => date( 'Y-m-d H:i:s', $row->created_at ),
-            'retry_after' => date( 'Y-m-d H:i:s', $row->retry_after ),
+            'id'          => (int) $row->id,
+            'asin'        => esc_html( $row->asin ),
+            'marketplace' => esc_html( $row->marketplace ),
+            'attempts'    => (int) $row->attempts,
+            'created_at'  => esc_html( date( 'Y-m-d H:i:s', $row->created_at ) ),
+            'retry_after' => esc_html( date( 'Y-m-d H:i:s', $row->retry_after ) ),
         ];
     }
 

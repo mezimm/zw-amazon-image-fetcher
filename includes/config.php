@@ -19,8 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function zw_get_config( $key, $default = '' ) {
     $constant_map = [
-        'access_key'          => 'ZW_AWS_ACCESS_KEY',
-        'secret_key'          => 'ZW_AWS_SECRET_KEY',
+        'credential_id'       => 'ZW_CREATORS_CREDENTIAL_ID',
+        'credential_secret'   => 'ZW_CREATORS_CREDENTIAL_SECRET',
         'partner_tag'         => 'ZW_AWS_PARTNER_TAG',
         'default_marketplace' => 'ZW_AWS_DEFAULT_MARKETPLACE',
     ];
@@ -28,7 +28,7 @@ function zw_get_config( $key, $default = '' ) {
     // Check wp-config.php constant first
     if ( isset( $constant_map[ $key ] ) && defined( $constant_map[ $key ] ) ) {
         $value = constant( $constant_map[ $key ] );
-        if ( $value !== 'YOUR_ACCESS_KEY' && $value !== 'YOUR_SECRET_KEY' && $value !== 'YOUR_TAG' ) {
+        if ( $value !== 'YOUR_CREDENTIAL_ID' && $value !== 'YOUR_CREDENTIAL_SECRET' && $value !== 'YOUR_TAG' ) {
             return $value;
         }
     }
@@ -46,15 +46,15 @@ function zw_get_config( $key, $default = '' ) {
  */
 function zw_is_config_from_constant( $key ) {
     $constant_map = [
-        'access_key'          => 'ZW_AWS_ACCESS_KEY',
-        'secret_key'          => 'ZW_AWS_SECRET_KEY',
+        'credential_id'       => 'ZW_CREATORS_CREDENTIAL_ID',
+        'credential_secret'   => 'ZW_CREATORS_CREDENTIAL_SECRET',
         'partner_tag'         => 'ZW_AWS_PARTNER_TAG',
         'default_marketplace' => 'ZW_AWS_DEFAULT_MARKETPLACE',
     ];
 
     if ( isset( $constant_map[ $key ] ) && defined( $constant_map[ $key ] ) ) {
         $value = constant( $constant_map[ $key ] );
-        return $value !== 'YOUR_ACCESS_KEY' && $value !== 'YOUR_SECRET_KEY' && $value !== 'YOUR_TAG';
+        return $value !== 'YOUR_CREDENTIAL_ID' && $value !== 'YOUR_CREDENTIAL_SECRET' && $value !== 'YOUR_TAG';
     }
 
     return false;
@@ -77,25 +77,44 @@ function zw_get_marketplace_config( $marketplace ) {
  * @return array
  */
 function zw_get_all_marketplaces() {
+    // Version mapping: 2.1 = North America, 2.2 = Europe, 2.3 = Far East
     return [
-        'amazon.com'    => [ 'host' => 'webservices.amazon.com',    'region' => 'us-east-1',  'label' => 'Amazon.com (US)' ],
-        'amazon.ca'     => [ 'host' => 'webservices.amazon.ca',     'region' => 'us-east-1',  'label' => 'Amazon.ca (Canada)' ],
-        'amazon.com.br' => [ 'host' => 'webservices.amazon.com.br', 'region' => 'us-east-1',  'label' => 'Amazon.com.br (Brazil)' ],
-        'amazon.com.mx' => [ 'host' => 'webservices.amazon.com.mx', 'region' => 'us-east-1',  'label' => 'Amazon.com.mx (Mexico)' ],
-        'amazon.co.uk'  => [ 'host' => 'webservices.amazon.co.uk',  'region' => 'eu-west-1',  'label' => 'Amazon.co.uk (UK)' ],
-        'amazon.de'     => [ 'host' => 'webservices.amazon.de',     'region' => 'eu-west-1',  'label' => 'Amazon.de (Germany)' ],
-        'amazon.es'     => [ 'host' => 'webservices.amazon.es',     'region' => 'eu-west-1',  'label' => 'Amazon.es (Spain)' ],
-        'amazon.fr'     => [ 'host' => 'webservices.amazon.fr',     'region' => 'eu-west-1',  'label' => 'Amazon.fr (France)' ],
-        'amazon.in'     => [ 'host' => 'webservices.amazon.in',     'region' => 'eu-west-1',  'label' => 'Amazon.in (India)' ],
-        'amazon.it'     => [ 'host' => 'webservices.amazon.it',     'region' => 'eu-west-1',  'label' => 'Amazon.it (Italy)' ],
-        'amazon.nl'     => [ 'host' => 'webservices.amazon.nl',     'region' => 'eu-west-1',  'label' => 'Amazon.nl (Netherlands)' ],
-        'amazon.pl'     => [ 'host' => 'webservices.amazon.pl',     'region' => 'eu-west-1',  'label' => 'Amazon.pl (Poland)' ],
-        'amazon.sa'     => [ 'host' => 'webservices.amazon.sa',     'region' => 'eu-west-1',  'label' => 'Amazon.sa (Saudi Arabia)' ],
-        'amazon.se'     => [ 'host' => 'webservices.amazon.se',     'region' => 'eu-west-1',  'label' => 'Amazon.se (Sweden)' ],
-        'amazon.com.au' => [ 'host' => 'webservices.amazon.com.au', 'region' => 'us-west-2',  'label' => 'Amazon.com.au (Australia)' ],
-        'amazon.co.jp'  => [ 'host' => 'webservices.amazon.co.jp',  'region' => 'us-west-2',  'label' => 'Amazon.co.jp (Japan)' ],
-        'amazon.sg'     => [ 'host' => 'webservices.amazon.sg',     'region' => 'us-west-2',  'label' => 'Amazon.sg (Singapore)' ],
+        // North America (2.1)
+        'amazon.com'    => [ 'version' => '2.1', 'label' => 'Amazon.com (US)' ],
+        'amazon.ca'     => [ 'version' => '2.1', 'label' => 'Amazon.ca (Canada)' ],
+        'amazon.com.br' => [ 'version' => '2.1', 'label' => 'Amazon.com.br (Brazil)' ],
+        'amazon.com.mx' => [ 'version' => '2.1', 'label' => 'Amazon.com.mx (Mexico)' ],
+        // Europe (2.2)
+        'amazon.co.uk'  => [ 'version' => '2.2', 'label' => 'Amazon.co.uk (UK)' ],
+        'amazon.de'     => [ 'version' => '2.2', 'label' => 'Amazon.de (Germany)' ],
+        'amazon.es'     => [ 'version' => '2.2', 'label' => 'Amazon.es (Spain)' ],
+        'amazon.fr'     => [ 'version' => '2.2', 'label' => 'Amazon.fr (France)' ],
+        'amazon.in'     => [ 'version' => '2.2', 'label' => 'Amazon.in (India)' ],
+        'amazon.it'     => [ 'version' => '2.2', 'label' => 'Amazon.it (Italy)' ],
+        'amazon.nl'     => [ 'version' => '2.2', 'label' => 'Amazon.nl (Netherlands)' ],
+        'amazon.pl'     => [ 'version' => '2.2', 'label' => 'Amazon.pl (Poland)' ],
+        'amazon.sa'     => [ 'version' => '2.2', 'label' => 'Amazon.sa (Saudi Arabia)' ],
+        'amazon.se'     => [ 'version' => '2.2', 'label' => 'Amazon.se (Sweden)' ],
+        // Far East (2.3)
+        'amazon.com.au' => [ 'version' => '2.3', 'label' => 'Amazon.com.au (Australia)' ],
+        'amazon.co.jp'  => [ 'version' => '2.3', 'label' => 'Amazon.co.jp (Japan)' ],
+        'amazon.sg'     => [ 'version' => '2.3', 'label' => 'Amazon.sg (Singapore)' ],
     ];
+}
+
+/**
+ * Get OAuth2 token endpoint for a given API version.
+ *
+ * @param string $version API version (2.1, 2.2, or 2.3).
+ * @return string Token endpoint URL.
+ */
+function zw_get_token_endpoint( $version ) {
+    $endpoints = [
+        '2.1' => 'https://creatorsapi.auth.us-east-1.amazoncognito.com/oauth2/token',
+        '2.2' => 'https://creatorsapi.auth.eu-south-2.amazoncognito.com/oauth2/token',
+        '2.3' => 'https://creatorsapi.auth.us-west-2.amazoncognito.com/oauth2/token',
+    ];
+    return $endpoints[ $version ] ?? $endpoints['2.1'];
 }
 
 /**
@@ -106,4 +125,18 @@ function zw_get_all_marketplaces() {
 function zw_is_30d_cache_enabled() {
     $options = get_option( 'zw_amazon_settings', [] );
     return isset( $options['enable_30d_cache'] ) && $options['enable_30d_cache'] === '1';
+}
+
+/**
+ * Clear all cached OAuth tokens.
+ * Called when credentials change.
+ */
+function zw_clear_oauth_tokens() {
+    global $wpdb;
+    $wpdb->query(
+        "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_zw_oauth_%'"
+    );
+    $wpdb->query(
+        "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_zw_oauth_%'"
+    );
 }

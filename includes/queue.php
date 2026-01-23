@@ -104,7 +104,7 @@ function zw_get_backoff_delay( $attempts ) {
  * @param string $marketplace Marketplace identifier.
  */
 function zw_queue_add( $asins, $marketplace ) {
-    if ( empty( $asins ) ) {
+    if ( empty( $asins ) || ! zw_get_marketplace_config( $marketplace ) ) {
         return;
     }
 

@@ -1,2 +1,4 @@
 .DS_Store
 *.log
+wp-wolfborn-loot/
+.claude/
