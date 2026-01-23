@@ -1,25 +1,26 @@
 === ZW Amazon Image Fetcher ===
 Contributors: yourname
-Tags: amazon, affiliate, product images, pa-api, shortcode
+Tags: amazon, affiliate, product images, creators-api, shortcode
 Requires at least: 5.0
 Tested up to: 6.4
-Stable tag: 2.6.0
+Stable tag: 4.0.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Lightweight shortcode plugin to fetch Amazon product images via PA-API 5.0 with 24-hour transient caching.
+Lightweight shortcode plugin to fetch Amazon product images via Creators API with 24-hour transient caching.
 
 == Description ==
 
-ZW Amazon Image Fetcher provides a simple shortcode to retrieve Amazon product images directly from the Product Advertising API 5.0. It supports all Amazon marketplaces and caches image URLs for 24 hours (per Amazon TOS requirements).
+ZW Amazon Image Fetcher provides a simple shortcode to retrieve Amazon product images directly from the Amazon Creators API. It supports all Amazon marketplaces and caches image URLs for 24 hours (per Amazon TOS requirements).
 
 **Features:**
 
 * Simple shortcode: `[zw asin="B08N5WRWNW"]`
 * Multi-marketplace support (US, UK, DE, FR, etc.)
 * 24-hour transient caching (lazy refresh - only updates when page is visited)
-* No external dependencies - self-contained AWS Signature V4 implementation
+* Batched API requests (up to 10 ASINs per request)
+* Automatic retry queue with exponential backoff
 * Secure - input sanitization and output escaping
 * Simple admin settings page
 * Supports both GUI configuration and wp-config.php (recommended for multi-site)
@@ -39,8 +40,8 @@ Go to Settings > ZW Amazon Images and enter your credentials.
 Add these constants to your `wp-config.php` file:
 
 `
-define( 'ZW_AWS_ACCESS_KEY', 'AKIAIOSFODNN7EXAMPLE' );
-define( 'ZW_AWS_SECRET_KEY', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' );
+define( 'ZW_CREATORS_CREDENTIAL_ID', 'amzn1.sp.solution.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' );
+define( 'ZW_CREATORS_CREDENTIAL_SECRET', 'amzn1.oa2-cs.v1.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' );
 define( 'ZW_AWS_PARTNER_TAG', 'yoursite-20' );
 define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );
 `
@@ -80,7 +81,7 @@ With specific marketplace:
 
 = Where do I get API credentials? =
 
-You need an Amazon Associates account and PA-API access. Apply at https://affiliate-program.amazon.com/ and then request API access from your Associates dashboard.
+You need an Amazon Associates account and Creators API access. Apply at https://affiliate-program.amazon.com/ and then request API access from your Associates dashboard. Look for the "Creators API" section to generate your Credential ID and Credential Secret.
 
 = Why is the shortcode returning empty? =
 
@@ -88,13 +89,24 @@ Check your PHP error log. Common issues:
 * Invalid or missing API credentials
 * Invalid ASIN (must be exactly 10 alphanumeric characters)
 * Product doesn't exist in the specified marketplace
-* API throttling (PA-API has rate limits)
+* API throttling (Creators API has rate limits)
 
 = Can I use different partner tags per marketplace? =
 
 This plugin uses a single partner tag for API authentication. If you need different affiliate tags for tracking, handle that separately in your link generation.
 
+= What changed in version 4.0.0? =
+
+Version 4.0.0 migrates from Amazon PA-API 5.0 to the new Creators API. You will need to generate new credentials from your Associates dashboard. The old Access Key and Secret Key will no longer work - you need a Credential ID and Credential Secret instead.
+
 == Changelog ==
+
+= 4.0.0 =
+* **BREAKING CHANGE**: Migrated from PA-API 5.0 to Amazon Creators API
+* New credentials required: Credential ID and Credential Secret (old AWS keys no longer work)
+* Uses OAuth2 authentication instead of AWS Signature V4
+* Updated admin settings page with new credential fields
+* Automatic migration clears old caches on upgrade
 
 = 2.6.0 =
 * New: CSS auto-hide for table rows and list items when image fetch fails (no JavaScript required)

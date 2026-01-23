@@ -214,7 +214,7 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
                             Enable 30-day backup cache
                         </label>
                         <p class="description" style="margin-top: 8px;">
-                            <strong>TOS Warning:</strong> Amazon's Product Advertising API Terms of Service only permit caching
+                            <strong>TOS Warning:</strong> Amazon's Creators API Terms of Service only permit caching
                             product data for <strong>24 hours</strong>. Enabling this option creates a 30-day backup cache that is
                             used <em>only</em> when the API fails (e.g., temporary outages, throttling). This helps prevent broken
                             images on your site but <strong>may not be compliant with Amazon's TOS</strong>. Enable at your own risk.
