@@ -3,7 +3,7 @@ Contributors: mattzimmerman
 Tags: amazon, affiliate, product images, creators-api, shortcode
 Requires at least: 5.0
 Tested up to: 6.4
-Stable tag: 4.0.0
+Stable tag: 4.0.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -100,6 +100,10 @@ This plugin uses a single partner tag for API authentication. If you need differ
 Version 4.0.0 migrates from Amazon PA-API 5.0 to the new Creators API. You will need to generate new credentials from your Associates dashboard. The old Access Key and Secret Key will no longer work - you need a Credential ID and Credential Secret instead.
 
 == Changelog ==
+
+= 4.0.1 =
+* Security: Log filename now includes hash of AUTH_KEY to prevent direct URL access
+* Updated author information and plugin URIs
 
 = 4.0.0 =
 * **BREAKING CHANGE**: Migrated from PA-API 5.0 to Amazon Creators API
