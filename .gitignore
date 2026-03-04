@@ -1,4 +1,26 @@
-.DS_Store
 *.log
-wp-wolfborn-loot/
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.min.js
+
+# Environment and secrets
+.env
+.env.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor/IDE
+.vscode/
+.idea/
+
+# SDK
+sdk/
+
+# Claude Code
 .claude/
