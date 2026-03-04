@@ -3,7 +3,7 @@ Contributors: mattzimmerman
 Tags: amazon, affiliate, product images, creators-api, shortcode
 Requires at least: 5.0
 Tested up to: 6.4
-Stable tag: 4.0.1
+Stable tag: 4.1.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -44,6 +44,7 @@ define( 'ZW_CREATORS_CREDENTIAL_ID', 'abc12def3ghijk4lmnop5qrstu' );
 define( 'ZW_CREATORS_CREDENTIAL_SECRET', '1abc2def3ghij4klmno5pqrst6uvwxy7zabcd8efghi9jklmn0opqrs' );
 define( 'ZW_AWS_PARTNER_TAG', 'yoursite-20' );
 define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );
+define( 'ZW_CREATORS_VERSION', '3.1' ); // Optional: 2.1, 2.2, 2.3, 3.1, 3.2, or 3.3
 `
 
 Note: wp-config.php settings take priority over the settings page. This is the recommended approach if you manage multiple sites, as database-stored credentials can be exposed if your site is compromised.
@@ -95,11 +96,21 @@ Check your PHP error log. Common issues:
 
 This plugin uses a single partner tag for API authentication. If you need different affiliate tags for tracking, handle that separately in your link generation.
 
+= I have v3.x credentials (LWA). How do I use them? =
+
+If Amazon issued you v3.x credentials (Login with Amazon / LWA), set the Credential Version in Settings > ZW Amazon Images or add `define( 'ZW_CREATORS_VERSION', '3.1' );` to your wp-config.php. Use 3.1 for North America, 3.2 for Europe, or 3.3 for Far East. Existing v2.x users do not need to change anything.
+
 = What changed in version 4.0.0? =
 
 Version 4.0.0 migrates from Amazon PA-API 5.0 to the new Creators API. You will need to generate new credentials from your Associates dashboard. The old Access Key and Secret Key will no longer work - you need a Credential ID and Credential Secret instead.
 
 == Changelog ==
+
+= 4.1.0 =
+* New: Support for v3.x credentials (LWA - Login with Amazon) alongside existing v2.x (Cognito)
+* New: Credential Version setting in admin UI (also configurable via `ZW_CREATORS_VERSION` in wp-config.php)
+* New: Test Connection debug output now shows version source and token endpoint
+* Fully backward compatible - existing v2.x users do not need to change anything
 
 = 4.0.1 =
 * Security: Log filename now includes hash of AUTH_KEY to prevent direct URL access

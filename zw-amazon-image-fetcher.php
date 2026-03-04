@@ -3,7 +3,7 @@
  * Plugin Name: ZW Amazon Image Fetcher
  * Plugin URI: https://www.rankingtactics.com/zimmwriter/
  * Description: Shortcode to fetch Amazon product images via the Creators API with batched requests, intelligent caching, and automatic retry queue.
- * Version: 4.0.1
+ * Version: 4.1.0
  * Author: Matt Zimmerman
  * Author URI: https://www.rankingtactics.com/zimmwriter/
  * License: GPL v2 or later
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants
-define( 'ZW_PLUGIN_VERSION', '4.0.1' );
+define( 'ZW_PLUGIN_VERSION', '4.1.0' );
 define( 'ZW_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ZW_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'ZW_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
