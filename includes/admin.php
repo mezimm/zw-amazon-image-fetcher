@@ -72,9 +72,19 @@ function zw_sanitize_settings( $input ) {
         }
     }
 
+    if ( isset( $input['version'] ) ) {
+        $new_version = sanitize_text_field( $input['version'] );
+        if ( $new_version === '' || in_array( $new_version, zw_get_valid_versions(), true ) ) {
+            if ( ( $sanitized['version'] ?? '' ) !== $new_version ) {
+                $credentials_changed = true;
+            }
+            $sanitized['version'] = $new_version;
+        }
+    }
+
     $sanitized['enable_30d_cache'] = isset( $input['enable_30d_cache'] ) ? '1' : '0';
 
-    // Clear OAuth tokens when credentials change
+    // Clear OAuth tokens when credentials or version change
     if ( $credentials_changed ) {
         zw_clear_oauth_tokens();
     }
@@ -94,6 +104,7 @@ function zw_settings_page() {
     $credential_secret   = zw_get_config( 'credential_secret', '' );
     $partner_tag         = zw_get_config( 'partner_tag', '' );
     $default_marketplace = zw_get_config( 'default_marketplace', 'amazon.com' );
+    $version             = zw_get_config( 'version', '' );
     $enable_30d_cache    = isset( $options['enable_30d_cache'] ) && $options['enable_30d_cache'] === '1';
 
     // Check if values come from wp-config.php
@@ -101,6 +112,7 @@ function zw_settings_page() {
     $credential_secret_locked   = zw_is_config_from_constant( 'credential_secret' );
     $partner_tag_locked         = zw_is_config_from_constant( 'partner_tag' );
     $default_marketplace_locked = zw_is_config_from_constant( 'default_marketplace' );
+    $version_locked             = zw_is_config_from_constant( 'version' );
 
     // Check for old credentials (migration notice)
     $has_old_credentials = ! empty( $options['access_key'] ) || ! empty( $options['secret_key'] );
@@ -137,7 +149,8 @@ function zw_settings_page() {
             <pre style="background: #f6f7f7; padding: 10px; margin-top: 10px; overflow-x: auto;">define( 'ZW_CREATORS_CREDENTIAL_ID', 'your_credential_id_here' );
 define( 'ZW_CREATORS_CREDENTIAL_SECRET', 'your_credential_secret_here' );
 define( 'ZW_AWS_PARTNER_TAG', 'yoursite-20' );
-define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
+define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );
+define( 'ZW_CREATORS_VERSION', '3.1' ); // Optional: 2.1, 2.2, 2.3, 3.1, 3.2, or 3.3</pre>
         </div>
 
         <form method="post" action="options.php">
@@ -168,6 +181,41 @@ define( 'ZW_AWS_DEFAULT_MARKETPLACE', 'amazon.com' );</pre>
                             <input type="password" id="zw_credential_secret" name="zw_amazon_settings[credential_secret]"
                                    value="<?php echo esc_attr( $options['credential_secret'] ?? '' ); ?>" class="regular-text">
                             <p class="description">Your Amazon Creators API Credential Secret</p>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+
+                <tr>
+                    <th scope="row"><label for="zw_version">Credential Version</label></th>
+                    <td>
+                        <?php if ( $version_locked ) : ?>
+                            <?php
+                            $version_labels = [
+                                '2.1' => '2.1 - North America (NA)',
+                                '2.2' => '2.2 - Europe (EU)',
+                                '2.3' => '2.3 - Far East (FE)',
+                                '3.1' => '3.1 - North America (NA)',
+                                '3.2' => '3.2 - Europe (EU)',
+                                '3.3' => '3.3 - Far East (FE)',
+                            ];
+                            ?>
+                            <input type="text" value="<?php echo esc_attr( $version_labels[ $version ] ?? $version ); ?>" class="regular-text" disabled>
+                            <p class="description">Set in wp-config.php</p>
+                        <?php else : ?>
+                            <select id="zw_version" name="zw_amazon_settings[version]">
+                                <option value="" <?php selected( $options['version'] ?? '', '' ); ?>>-- None --</option>
+                                <optgroup label="v2.x - Cognito">
+                                    <option value="2.1" <?php selected( $options['version'] ?? '', '2.1' ); ?>>2.1 - North America (NA)</option>
+                                    <option value="2.2" <?php selected( $options['version'] ?? '', '2.2' ); ?>>2.2 - Europe (EU)</option>
+                                    <option value="2.3" <?php selected( $options['version'] ?? '', '2.3' ); ?>>2.3 - Far East (FE)</option>
+                                </optgroup>
+                                <optgroup label="v3.x - LWA (Login with Amazon)">
+                                    <option value="3.1" <?php selected( $options['version'] ?? '', '3.1' ); ?>>3.1 - North America (NA)</option>
+                                    <option value="3.2" <?php selected( $options['version'] ?? '', '3.2' ); ?>>3.2 - Europe (EU)</option>
+                                    <option value="3.3" <?php selected( $options['version'] ?? '', '3.3' ); ?>>3.3 - Far East (FE)</option>
+                                </optgroup>
+                            </select>
+                            <p class="description">Select the version that matches your Creators API credentials.</p>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -761,13 +809,36 @@ function zw_test_connection_ajax() {
     $credential_secret = zw_get_config( 'credential_secret', '' );
     $partner_tag       = zw_get_config( 'partner_tag', '' );
 
+    // Resolve version the same way api.php does
+    $explicit_version = zw_get_config( 'version', '' );
+    $effective_version = ! empty( $explicit_version ) ? $explicit_version : $config['version'];
+
+    if ( zw_is_config_from_constant( 'version' ) ) {
+        $version_source = 'wp-config.php';
+    } elseif ( ! empty( $explicit_version ) ) {
+        $version_source = 'settings page';
+    } else {
+        $version_source = 'marketplace default';
+    }
+
+    $region_labels = [
+        '2.1' => 'North America / Cognito',
+        '2.2' => 'Europe / Cognito',
+        '2.3' => 'Far East / Cognito',
+        '3.1' => 'North America / LWA',
+        '3.2' => 'Europe / LWA',
+        '3.3' => 'Far East / LWA',
+    ];
+
     $debug   = [];
     $debug[] = '=== Configuration ===';
     $debug[] = 'Credential ID: ' . ( empty( $credential_id ) ? 'MISSING' : substr( $credential_id, 0, 8 ) . '********' );
     $debug[] = 'Credential Secret: ' . ( empty( $credential_secret ) ? 'MISSING' : '************' . substr( $credential_secret, -4 ) );
     $debug[] = 'Partner Tag: ' . ( empty( $partner_tag ) ? 'MISSING' : $partner_tag );
     $debug[] = 'Marketplace: ' . $marketplace;
-    $debug[] = 'API Version: ' . $config['version'] . ' (' . ( $config['version'] === '2.1' ? 'North America' : ( $config['version'] === '2.2' ? 'Europe' : 'Far East' ) ) . ')';
+    $debug[] = 'API Version: ' . $effective_version . ' (' . ( $region_labels[ $effective_version ] ?? 'Unknown' ) . ')';
+    $debug[] = 'Version Source: ' . $version_source;
+    $debug[] = 'Token Endpoint: ' . zw_get_token_endpoint( $effective_version );
     $debug[] = '';
 
     if ( empty( $credential_id ) || empty( $credential_secret ) || empty( $partner_tag ) ) {

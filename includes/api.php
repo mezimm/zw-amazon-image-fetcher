@@ -33,19 +33,38 @@ function zw_get_access_token( $credential_id, $credential_secret, $version ) {
     $max_retries    = 3;
     $last_error     = null;
 
+    $is_lwa = zw_is_lwa_version( $version );
+
     for ( $attempt = 1; $attempt <= $max_retries; $attempt++ ) {
-        // Request new token
-        $response = wp_remote_post( $token_endpoint, [
-            'headers' => [
-                'Content-Type'  => 'application/x-www-form-urlencoded',
-                'Authorization' => 'Basic ' . base64_encode( $credential_id . ':' . $credential_secret ),
-            ],
-            'body'    => [
-                'grant_type' => 'client_credentials',
-                'scope'      => 'creatorsapi/default',
-            ],
-            'timeout' => 15,
-        ] );
+        // Request new token - auth flow differs between v2.x (Cognito) and v3.x (LWA)
+        if ( $is_lwa ) {
+            // v3.x: JSON body with credentials inline, no Basic auth header
+            $response = wp_remote_post( $token_endpoint, [
+                'headers' => [
+                    'Content-Type' => 'application/json',
+                ],
+                'body'    => wp_json_encode( [
+                    'grant_type'    => 'client_credentials',
+                    'client_id'     => $credential_id,
+                    'client_secret' => $credential_secret,
+                    'scope'         => 'creatorsapi::default',
+                ] ),
+                'timeout' => 15,
+            ] );
+        } else {
+            // v2.x: Form-encoded body with Basic auth header
+            $response = wp_remote_post( $token_endpoint, [
+                'headers' => [
+                    'Content-Type'  => 'application/x-www-form-urlencoded',
+                    'Authorization' => 'Basic ' . base64_encode( $credential_id . ':' . $credential_secret ),
+                ],
+                'body'    => [
+                    'grant_type' => 'client_credentials',
+                    'scope'      => 'creatorsapi/default',
+                ],
+                'timeout' => 15,
+            ] );
+        }
 
         if ( is_wp_error( $response ) ) {
             $last_error = $response;
@@ -148,9 +167,12 @@ function zw_fetch_amazon_images_batch( $asins, $marketplace, $is_retry = false )
     $credential_secret = zw_get_config( 'credential_secret', '' );
     $partner_tag       = zw_get_config( 'partner_tag', '' );
 
-    // Version determines the OAuth2 endpoint region (2.1=NA, 2.2=EU, 2.3=FE)
-    // Derive from marketplace configuration
-    $version = $marketplace_config['version'];
+    // Version determines the OAuth2 endpoint region
+    // Explicit config overrides marketplace-derived version (enables v3.x credentials)
+    $version = zw_get_config( 'version', '' );
+    if ( empty( $version ) ) {
+        $version = $marketplace_config['version'];
+    }
 
     // Bail if credentials are missing
     if ( empty( $credential_id ) || empty( $credential_secret ) || empty( $partner_tag ) ) {
@@ -186,11 +208,15 @@ function zw_fetch_amazon_images_batch( $asins, $marketplace, $is_retry = false )
     ] );
 
     // Make the API request
-    // Authorization header format: "Bearer <token>, Version <version>"
+    // v2.x: "Bearer <token>, Version <version>" | v3.x: "Bearer <token>"
+    $auth_header = zw_is_lwa_version( $version )
+        ? 'Bearer ' . $access_token
+        : 'Bearer ' . $access_token . ', Version ' . $version;
+
     $response = wp_remote_post( 'https://creatorsapi.amazon/catalog/v1/getItems', [
         'headers' => [
             'Content-Type'  => 'application/json',
-            'Authorization' => 'Bearer ' . $access_token . ', Version ' . $version,
+            'Authorization' => $auth_header,
             'x-marketplace' => $marketplace_header,
         ],
         'body'    => $payload,

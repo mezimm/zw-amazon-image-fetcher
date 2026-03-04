@@ -23,12 +23,13 @@ function zw_get_config( $key, $default = '' ) {
         'credential_secret'   => 'ZW_CREATORS_CREDENTIAL_SECRET',
         'partner_tag'         => 'ZW_AWS_PARTNER_TAG',
         'default_marketplace' => 'ZW_AWS_DEFAULT_MARKETPLACE',
+        'version'             => 'ZW_CREATORS_VERSION',
     ];
 
     // Check wp-config.php constant first
     if ( isset( $constant_map[ $key ] ) && defined( $constant_map[ $key ] ) ) {
         $value = constant( $constant_map[ $key ] );
-        if ( $value !== 'YOUR_CREDENTIAL_ID' && $value !== 'YOUR_CREDENTIAL_SECRET' && $value !== 'YOUR_TAG' ) {
+        if ( $value !== 'YOUR_CREDENTIAL_ID' && $value !== 'YOUR_CREDENTIAL_SECRET' && $value !== 'YOUR_TAG' && $value !== 'YOUR_VERSION' ) {
             return $value;
         }
     }
@@ -50,11 +51,12 @@ function zw_is_config_from_constant( $key ) {
         'credential_secret'   => 'ZW_CREATORS_CREDENTIAL_SECRET',
         'partner_tag'         => 'ZW_AWS_PARTNER_TAG',
         'default_marketplace' => 'ZW_AWS_DEFAULT_MARKETPLACE',
+        'version'             => 'ZW_CREATORS_VERSION',
     ];
 
     if ( isset( $constant_map[ $key ] ) && defined( $constant_map[ $key ] ) ) {
         $value = constant( $constant_map[ $key ] );
-        return $value !== 'YOUR_CREDENTIAL_ID' && $value !== 'YOUR_CREDENTIAL_SECRET' && $value !== 'YOUR_TAG';
+        return $value !== 'YOUR_CREDENTIAL_ID' && $value !== 'YOUR_CREDENTIAL_SECRET' && $value !== 'YOUR_TAG' && $value !== 'YOUR_VERSION';
     }
 
     return false;
@@ -105,7 +107,7 @@ function zw_get_all_marketplaces() {
 /**
  * Get OAuth2 token endpoint for a given API version.
  *
- * @param string $version API version (2.1, 2.2, or 2.3).
+ * @param string $version API version (2.1, 2.2, 2.3, 3.1, 3.2, or 3.3).
  * @return string Token endpoint URL.
  */
 function zw_get_token_endpoint( $version ) {
@@ -113,8 +115,30 @@ function zw_get_token_endpoint( $version ) {
         '2.1' => 'https://creatorsapi.auth.us-east-1.amazoncognito.com/oauth2/token',
         '2.2' => 'https://creatorsapi.auth.eu-south-2.amazoncognito.com/oauth2/token',
         '2.3' => 'https://creatorsapi.auth.us-west-2.amazoncognito.com/oauth2/token',
+        '3.1' => 'https://api.amazon.com/auth/o2/token',
+        '3.2' => 'https://api.amazon.co.uk/auth/o2/token',
+        '3.3' => 'https://api.amazon.co.jp/auth/o2/token',
     ];
     return $endpoints[ $version ] ?? $endpoints['2.1'];
+}
+
+/**
+ * Check if a version uses LWA (Login with Amazon) auth flow.
+ *
+ * @param string $version API version.
+ * @return bool True if version is 3.x (LWA), false for 2.x (Cognito).
+ */
+function zw_is_lwa_version( $version ) {
+    return strpos( $version, '3.' ) === 0;
+}
+
+/**
+ * Get all valid API version identifiers.
+ *
+ * @return array Valid version strings.
+ */
+function zw_get_valid_versions() {
+    return [ '2.1', '2.2', '2.3', '3.1', '3.2', '3.3' ];
 }
 
 /**
